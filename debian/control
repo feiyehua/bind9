@@ -1,0 +1,10 @@
+Package: bind9-dnsutils
+Name: BIND DNS Utilities
+Version: $VERSION
+Architecture: $ARCH
+Maintainer: Feiyehua <feiyehua@users.noreply.github.com>
+Section: Networking
+Depends: firmware (>= $MIN)
+Homepage: https://github.com/feiyehua/bind9
+Description: BIND 9 DNS clients for arm64 iOS
+ Includes dig, host, nslookup, mdig, delv, nsupdate and arpaname.

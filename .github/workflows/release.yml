@@ -1,0 +1,70 @@
+name: BIND DNS tools for iOS
+
+on:
+  push:
+    tags: ['v9.20-[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: iphoneos-arm, min: '10.0', prefix: '' }
+          - { arch: iphoneos-arm64, min: '15.0', prefix: /var/jb }
+    env:
+      ARCH: ${{ matrix.arch }}
+      MIN: ${{ matrix.min }}
+      PREFIX: ${{ matrix.prefix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: theos/sdks
+          ref: 4e758fde09452752d94494591eba65624e4aa56e
+          sparse-checkout: iPhoneOS16.5.sdk
+          path: sdk
+          persist-credentials: false
+      - name: Install cross toolchain and packaging tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang llvm lld autoconf automake libtool \
+            build-essential pkg-config gettext-base dpkg-dev perl xz-utils bzip2 ca-certificates
+          curl -fsSL --retry 3 https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_linux_x86_64 -o ldid
+          chmod +x ldid
+      - name: Build clients, bundle shared libraries and sign
+        run: bash debian/build-ios.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bind9-dnsutils-${{ matrix.arch }}
+          path: packages/*.deb
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Generate and verify SHA256SUMS
+        working-directory: packages
+        run: |
+          sha256sum *.deb > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/*.deb packages/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
